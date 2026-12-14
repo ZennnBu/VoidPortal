@@ -51,7 +51,7 @@ public final class VoidPortal extends JavaPlugin
 
     private static final List<String> COMMANDS = Arrays.asList(
             "create", "link", "size", "innersize", "remove",
-            "setdestination", "list", "reload", "spawn", "glow", "holo"
+            "setdestination", "list", "reload", "spawn", "glow", "holo", "color", "particles", "sound", "animation"
     );
 
     private static final List<String> COLORS = Arrays.asList(
@@ -303,7 +303,8 @@ public final class VoidPortal extends JavaPlugin
                             outerRadius(name),
                             innerRadius(name),
                             getConfig().getInt("portal.particle-count", 64),
-                            glowColor(name)
+                            glowColor(name),
+                            portalsConfig.getString(path(name) + ".animation", "vortex")
                     );
                 }
             }
@@ -366,6 +367,15 @@ public final class VoidPortal extends JavaPlugin
         return null;
     }
 
+    private double outerRadiusAt(Location location) {
+        for (String name : portalNames()) {
+            Location saved = portalLocation(name);
+            if (saved != null && saved.getWorld() != null && saved.getWorld().equals(location.getWorld())
+                    && saved.distanceSquared(location) < 0.01) return outerRadius(name);
+        }
+        return 1.4;
+    }
+
     private void beginTeleport(Player player, Location target, Location portal) {
         UUID uuid = player.getUniqueId();
         if (teleporting.contains(uuid)) return;
@@ -379,6 +389,14 @@ public final class VoidPortal extends JavaPlugin
         Location start = player.getLocation().clone();
 
         PortalEffect.spawnActivation(portal, 3.0);
+        new BukkitRunnable() {
+            long ticks = 0;
+            @Override public void run() {
+                if (ticks >= 40 || !player.isOnline()) { cancel(); return; }
+                PortalEffect.spawnOpening(portal.clone().add(0, 1, 0), ticks, outerRadiusAt(portal));
+                ticks += 2;
+            }
+        }.runTaskTimer(this, 0L, 2L);
 
         if (getConfig().getBoolean("settings.sound-effect", true)) {
             player.playSound(player.getLocation(), Sound.BLOCK_PORTAL_TRIGGER, 1F, 0.7F);
@@ -745,6 +763,33 @@ public final class VoidPortal extends JavaPlugin
                 player.sendMessage(message("&c/vportal spawn holo set <text>"));
             }
 
+            case "color", "particles", "sound", "animation" -> {
+                if (args.length < 3) { player.sendMessage(message("&e/portal " + action + " <name> <value>")); return true; }
+                String name = args[1].toLowerCase(Locale.ROOT);
+                if (!exists(name)) { player.sendMessage(message("&cPortal not found.")); return true; }
+                String value = args[2].toLowerCase(Locale.ROOT);
+                if (action.equals("color")) {
+                    if (!COLORS.contains(value)) { player.sendMessage(message("&cInvalid color. Use: " + String.join(", ", COLORS))); return true; }
+                    portalsConfig.set(path(name) + ".glow-color", value);
+                } else if (action.equals("particles")) {
+                    try {
+                        int count = Integer.parseInt(value);
+                        if (count < 24 || count > 160) throw new NumberFormatException();
+                        portalsConfig.set(path(name) + ".particle-count", count);
+                    } catch (NumberFormatException ex) { player.sendMessage(message("&cParticle count must be 24-160.")); return true; }
+                } else if (action.equals("sound")) {
+                    if (!value.equals("on") && !value.equals("off")) { player.sendMessage(message("&cUse on/off.")); return true; }
+                    portalsConfig.set(path(name) + ".sound", value.equals("on"));
+                } else {
+                    if (!Arrays.asList("vortex", "energy", "lightning", "spiral", "galaxy").contains(value)) {
+                        player.sendMessage(message("&cStyles: vortex, energy, lightning, spiral, galaxy")); return true;
+                    }
+                    portalsConfig.set(path(name) + ".animation", value);
+                }
+                savePortals();
+                player.sendMessage(message("&a" + action + " updated for &f" + name));
+            }
+
             case "glow" -> player.sendMessage(message("&eUse /vportal spawn glow add color <color>"));
 
             case "holo" -> {
@@ -811,6 +856,10 @@ public final class VoidPortal extends JavaPlugin
         player.sendMessage(message("&f/portal remove <name>"));
         player.sendMessage(message("&f/portal list"));
         player.sendMessage(message("&f/portal reload"));
+        player.sendMessage(message("&f/portal color <name> <color>"));
+        player.sendMessage(message("&f/portal particles <name> <24-160>"));
+        player.sendMessage(message("&f/portal sound <name> <on|off>"));
+        player.sendMessage(message("&f/portal animation <name> <style>"));
         player.sendMessage(message("&f/vportal spawn glow add color <color>"));
         player.sendMessage(message("&f/vportal spawn holo set <text>"));
         player.sendMessage(message("&f/vportal spawn holo remove"));
