@@ -21,6 +21,8 @@ import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -48,10 +50,11 @@ public final class VoidPortal extends JavaPlugin
 
     private long animationTick = 0L;
     private final Map<UUID, Long> previewTicks = new HashMap<>();
+    private final Map<String, TextDisplay> portalHolograms = new HashMap<>();
 
     private static final List<String> COMMANDS = Arrays.asList(
             "create", "link", "size", "innersize", "remove",
-            "setdestination", "list", "reload", "spawn", "glow", "holo", "color", "particles", "sound", "animation"
+            "setdestination", "list", "reload", "spawn", "glow", "holo", "color", "particles", "sound", "animation", "theme", "protection"
     );
 
     private static final List<String> COLORS = Arrays.asList(
@@ -90,6 +93,7 @@ public final class VoidPortal extends JavaPlugin
         Bukkit.getPluginManager().registerEvents(this, this);
 
         loadHolograms();
+        loadPortalHolograms();
         startPortalEffects();
         startPortalDetection();
 
@@ -285,6 +289,85 @@ public final class VoidPortal extends JavaPlugin
         return dx * dx + dz * dz <= radius * radius && dy <= 2.2;
     }
 
+    private void loadPortalHolograms() {
+        for (String name : portalNames()) {
+            Location location = portalLocation(name);
+            if (location == null || location.getWorld() == null) continue;
+            TextDisplay display = location.getWorld().spawn(location.clone().add(0, 2.5, 0), TextDisplay.class);
+            display.setBillboard(Display.Billboard.CENTER);
+            display.setShadowed(true);
+            display.setSeeThrough(false);
+            display.setDefaultBackground(false);
+            display.setPersistent(true);
+            display.getPersistentDataContainer().set(hologramKey, PersistentDataType.BYTE, (byte) 1);
+            portalHolograms.put(name, display);
+        }
+        new BukkitRunnable() {
+            @Override public void run() {
+                for (String name : portalNames()) {
+                    TextDisplay display = portalHolograms.get(name);
+                    Location target = destination(name);
+                    if (display == null || !display.isValid()) continue;
+                    String info = target == null || target.getWorld() == null
+                            ? "&cNot linked" : "&7To: &f" + target.getWorld().getName()
+                            + " &8(" + target.getBlockX() + ", " + target.getBlockY() + ", " + target.getBlockZ() + ")";
+                    display.setText(color("&a&l" + name + "\n" + info));
+                }
+            }
+        }.runTaskTimer(this, 0L, 20L);
+    }
+
+    private boolean insideProtectedArea(Location location, String name) {
+        Location first = portalsConfig.getLocation(path(name) + ".pos1");
+        Location second = portalsConfig.getLocation(path(name) + ".pos2");
+        if (first == null || second == null || first.getWorld() == null || second.getWorld() == null
+                || !first.getWorld().equals(location.getWorld())) return false;
+        return location.getBlockX() >= Math.min(first.getBlockX(), second.getBlockX())
+                && location.getBlockX() <= Math.max(first.getBlockX(), second.getBlockX())
+                && location.getBlockY() >= Math.min(first.getBlockY(), second.getBlockY())
+                && location.getBlockY() <= Math.max(first.getBlockY(), second.getBlockY())
+                && location.getBlockZ() >= Math.min(first.getBlockZ(), second.getBlockZ())
+                && location.getBlockZ() <= Math.max(first.getBlockZ(), second.getBlockZ());
+    }
+
+    @EventHandler
+    public void onProtectedBlockBreak(BlockBreakEvent event) {
+        if (event.getPlayer().hasPermission("voidportal.admin")) return;
+        for (String name : portalNames()) {
+            if (portalsConfig.getBoolean(path(name) + ".protection", true)
+                    && insideProtectedArea(event.getBlock().getLocation(), name)) {
+                event.setCancelled(true);
+                event.getPlayer().sendActionBar(color("&cThis portal is protected."));
+                return;
+            }
+        }
+    }
+
+    @EventHandler
+    public void onProtectedBlockPlace(BlockPlaceEvent event) {
+        if (event.getPlayer().hasPermission("voidportal.admin")) return;
+        for (String name : portalNames()) {
+            if (portalsConfig.getBoolean(path(name) + ".protection", true)
+                    && insideProtectedArea(event.getBlock().getLocation(), name)) {
+                event.setCancelled(true);
+                event.getPlayer().sendActionBar(color("&cThis portal is protected."));
+                return;
+            }
+        }
+    }
+
+    @EventHandler
+    public void onProtectedInteraction(PlayerInteractEvent event) {
+        if (event.getClickedBlock() == null || event.getPlayer().hasPermission("voidportal.admin")) return;
+        for (String name : portalNames()) {
+            if (portalsConfig.getBoolean(path(name) + ".protection", true)
+                    && insideProtectedArea(event.getClickedBlock().getLocation(), name)) {
+                event.setCancelled(true);
+                return;
+            }
+        }
+    }
+
     private void startPortalEffects() {
         new BukkitRunnable() {
             @Override
@@ -460,6 +543,7 @@ public final class VoidPortal extends JavaPlugin
     }
 
     private void removePluginHolograms() {
+        portalHolograms.clear();
         for (World world : Bukkit.getWorlds()) {
             for (TextDisplay display : world.getEntitiesByClass(TextDisplay.class)) {
                 if (display.getPersistentDataContainer()
@@ -536,6 +620,7 @@ public final class VoidPortal extends JavaPlugin
                 portalsConfig.set(path(name) + ".outer-radius", 1.4);
                 portalsConfig.set(path(name) + ".inner-radius", 0.65);
                 portalsConfig.set(path(name) + ".glow-color", "bright_green");
+                portalsConfig.set(path(name) + ".protection", true);
                 savePortals();
             }
 
@@ -695,6 +780,7 @@ public final class VoidPortal extends JavaPlugin
                 reloadConfig();
                 portalsConfig = YamlConfiguration.loadConfiguration(portalsFile);
                 loadHolograms();
+                loadPortalHolograms();
                 player.sendMessage(message("&aVoidPortal configuration reloaded."));
             }
 
@@ -773,6 +859,44 @@ public final class VoidPortal extends JavaPlugin
                 player.sendMessage(message("&c/vportal spawn holo set <text>"));
             }
 
+            case "theme" -> {
+                if (args.length < 3) { player.sendMessage(message("&e/portal theme <name> <rainbow|ice|fire|shadow|nether|end|green>")); return true; }
+                String name = args[1].toLowerCase(Locale.ROOT);
+                String theme = args[2].toLowerCase(Locale.ROOT);
+                if (!exists(name)) { player.sendMessage(message("&cPortal not found.")); return true; }
+                if (!Arrays.asList("rainbow", "ice", "fire", "shadow", "nether", "end", "green").contains(theme)) {
+                    player.sendMessage(message("&cThemes: rainbow, ice, fire, shadow, nether, end, green")); return true;
+                }
+                portalsConfig.set(path(name) + ".theme", theme);
+                String themeColor = switch (theme) {
+                    case "ice" -> "aqua";
+                    case "fire" -> "red";
+                    case "shadow" -> "dark_purple";
+                    case "nether" -> "dark_red";
+                    case "end" -> "light_purple";
+                    default -> "bright_green";
+                };
+                portalsConfig.set(path(name) + ".glow-color", themeColor);
+                portalsConfig.set(path(name) + ".animation", theme.equals("rainbow") ? "rainbow" : "vortex");
+                savePortals();
+                player.sendMessage(message("&aTheme set to &f" + theme + " &afor &f" + name));
+            }
+
+            case "protection" -> {
+                if (args.length < 2) { player.sendMessage(message("&e/portal protection <name> [on|off]")); return true; }
+                String name = args[1].toLowerCase(Locale.ROOT);
+                if (!exists(name)) { player.sendMessage(message("&cPortal not found.")); return true; }
+                boolean enabled = args.length < 3
+                        ? !portalsConfig.getBoolean(path(name) + ".protection", true)
+                        : args[2].equalsIgnoreCase("on");
+                if (args.length >= 3 && !args[2].equalsIgnoreCase("on") && !args[2].equalsIgnoreCase("off")) {
+                    player.sendMessage(message("&cUse on/off.")); return true;
+                }
+                portalsConfig.set(path(name) + ".protection", enabled);
+                savePortals();
+                player.sendMessage(message("&aProtection " + (enabled ? "enabled" : "disabled") + " for &f" + name));
+            }
+
             case "color", "particles", "sound", "animation" -> {
                 if (args.length < 3) { player.sendMessage(message("&e/portal " + action + " <name> <value>")); return true; }
                 String name = args[1].toLowerCase(Locale.ROOT);
@@ -791,7 +915,7 @@ public final class VoidPortal extends JavaPlugin
                     if (!value.equals("on") && !value.equals("off")) { player.sendMessage(message("&cUse on/off.")); return true; }
                     portalsConfig.set(path(name) + ".sound", value.equals("on"));
                 } else {
-                    if (!Arrays.asList("vortex", "energy", "lightning", "spiral", "galaxy").contains(value)) {
+                    if (!Arrays.asList("vortex", "energy", "lightning", "spiral", "galaxy", "rainbow").contains(value)) {
                         player.sendMessage(message("&cStyles: vortex, energy, lightning, spiral, galaxy")); return true;
                     }
                     portalsConfig.set(path(name) + ".animation", value);
@@ -870,6 +994,8 @@ public final class VoidPortal extends JavaPlugin
         player.sendMessage(message("&f/portal particles <name> <24-160>"));
         player.sendMessage(message("&f/portal sound <name> <on|off>"));
         player.sendMessage(message("&f/portal animation <name> <style>"));
+        player.sendMessage(message("&f/portal theme <name> <theme>"));
+        player.sendMessage(message("&f/portal protection <name> <on|off>"));
         player.sendMessage(message("&f/vportal spawn glow add color <color>"));
         player.sendMessage(message("&f/vportal spawn holo set <text>"));
         player.sendMessage(message("&f/vportal spawn holo remove"));
