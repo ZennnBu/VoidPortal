@@ -18,6 +18,12 @@ portal:
   green: 255
   blue: 105
 
+transfers:
+  # Move dropped item entities through portals.
+  items: true
+  # Move living mobs and minecart/boat vehicles through portals.
+  entities: true
+
 messages:
   prefix: "&a&lVoidPortal &8» &r"
   no-permission: "&cYou don't have permission!"
