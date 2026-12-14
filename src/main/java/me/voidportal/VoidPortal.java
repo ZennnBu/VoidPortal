@@ -655,9 +655,9 @@ public final class VoidPortal extends JavaPlugin
                 sender.sendMessage(message("&c/vportal add <player> <amount>"));
                 return true;
             }
-            Player target = Bukkit.getPlayerExact(args[1]);
-            if (target == null) {
-                sender.sendMessage(message("&cPlayer must be online."));
+            org.bukkit.OfflinePlayer target = Bukkit.getOfflinePlayer(args[1]);
+            if (target.getUniqueId() == null || (!target.hasPlayedBefore() && !target.isOnline())) {
+                sender.sendMessage(message("&cPlayer not found. They must have joined the server before."));
                 return true;
             }
             int amount;
@@ -675,8 +675,10 @@ public final class VoidPortal extends JavaPlugin
             String result = message("&aAdded &f" + amount + " &aportal slots to &f"
                     + target.getName() + "&a. New limit: &f" + updated);
             sender.sendMessage(result);
-            target.sendMessage(message("&aYour portal limit increased by &f" + amount
-                    + "&a. New limit: &f" + updated));
+            if (target.isOnline() && target.getPlayer() != null) {
+                target.getPlayer().sendMessage(message("&aYour portal limit increased by &f" + amount
+                        + "&a. New limit: &f" + updated));
+            }
             return true;
         }
 
@@ -1058,7 +1060,11 @@ public final class VoidPortal extends JavaPlugin
             } else if (first.equals("spawn")) {
                 suggestions.addAll(Arrays.asList("glow", "holo"));
                 suggestions.addAll(portalNames());
+            } else if (first.equals("add")) {
+                for (Player online : Bukkit.getOnlinePlayers()) suggestions.add(online.getName());
             }
+        } else if (args.length == 3 && args[0].equalsIgnoreCase("add")) {
+            suggestions.addAll(Arrays.asList("1", "2", "4", "6", "10"));
         } else if (args.length == 3 && args[0].equalsIgnoreCase("spawn")) {
             if (args[1].equalsIgnoreCase("glow")) {
                 suggestions.addAll(Arrays.asList("add", "remove"));
