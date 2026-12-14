@@ -8,7 +8,7 @@ description: Compact bright-green animated portals for Paper 26.2
 commands:
   portal:
     description: Manage VoidPortal portals
-    usage: /portal <create|link|remove|size|innersize|setdestination|list|reload>
+    usage: /portal <create|link|remove|size|innersize|setdestination|list|reload|theme|protection>
     aliases:
       - vportal
 
