@@ -1,10 +1,9 @@
-
 name: VoidPortal
-version: 1.1.0
+version: 1.2.0
 main: me.voidportal.VoidPortal
 api-version: '1.21'
-author: AimVortex
-description: Custom animated portals with magical effects and selection tools
+author: Zennbu
+description: Compact bright-green animated portals for Paper 1.21.11
 
 commands:
   portal:
@@ -14,6 +13,9 @@ commands:
       - vportal
 
 permissions:
+  voidportal.use:
+    description: Allows players to travel through configured portals
+    default: true
   voidportal.admin:
-    description: Allows managing VoidPortal portals and portal selectors
+    description: Allows managing portals and portal selectors
     default: op
