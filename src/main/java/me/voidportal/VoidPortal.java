@@ -58,7 +58,7 @@ public final class VoidPortal extends JavaPlugin
     private final Map<String, TextDisplay> portalHolograms = new HashMap<>();
 
     private static final List<String> COMMANDS = Arrays.asList(
-            "create", "link", "size", "innersize", "remove",
+            "create", "link", "add", "size", "innersize", "remove",
             "setdestination", "list", "reload", "spawn", "glow", "holo", "color", "particles", "sound", "animation", "theme", "protection"
     );
 
@@ -188,6 +188,23 @@ public final class VoidPortal extends JavaPlugin
 
     private boolean validName(String name) {
         return name != null && name.matches("[a-z0-9_-]+");
+    }
+
+    private int portalLimit(UUID uuid) {
+        return Math.max(0, portalsConfig.getInt("player-limits." + uuid, 6));
+    }
+
+    private int ownedPortalCount(UUID uuid) {
+        int count = 0;
+        String owner = uuid.toString();
+        for (String name : portalNames()) {
+            if (owner.equals(portalsConfig.getString(path(name) + ".owner"))) count++;
+        }
+        return count;
+    }
+
+    private boolean ownsPortal(UUID uuid, String name) {
+        return uuid.toString().equals(portalsConfig.getString(path(name) + ".owner"));
     }
 
     private boolean isSelector(ItemStack item) {
@@ -622,22 +639,57 @@ public final class VoidPortal extends JavaPlugin
     @Override
     public boolean onCommand(CommandSender sender, Command command,
                              String label, String[] args) {
-        if (!sender.hasPermission("voidportal.admin")) {
-            sender.sendMessage(message("&cYou don't have permission!"));
+        if (args.length == 0) {
+            if (sender instanceof Player player) sendHelp(player);
+            else sender.sendMessage("Usage: /vportal add <player> <amount>");
+            return true;
+        }
+
+        String rootAction = args[0].toLowerCase(Locale.ROOT);
+        if (rootAction.equals("add")) {
+            if (!sender.hasPermission("voidportal.admin")) {
+                sender.sendMessage(message("&cYou don't have permission!"));
+                return true;
+            }
+            if (args.length < 3) {
+                sender.sendMessage(message("&c/vportal add <player> <amount>"));
+                return true;
+            }
+            Player target = Bukkit.getPlayerExact(args[1]);
+            if (target == null) {
+                sender.sendMessage(message("&cPlayer must be online."));
+                return true;
+            }
+            int amount;
+            try {
+                amount = Integer.parseInt(args[2]);
+                if (amount <= 0 || amount > 10000) throw new NumberFormatException();
+            } catch (NumberFormatException exception) {
+                sender.sendMessage(message("&cAmount must be between 1 and 10000."));
+                return true;
+            }
+            String limitPath = "player-limits." + target.getUniqueId();
+            int updated = portalLimit(target.getUniqueId()) + amount;
+            portalsConfig.set(limitPath, updated);
+            savePortals();
+            String result = message("&aAdded &f" + amount + " &aportal slots to &f"
+                    + target.getName() + "&a. New limit: &f" + updated);
+            sender.sendMessage(result);
+            target.sendMessage(message("&aYour portal limit increased by &f" + amount
+                    + "&a. New limit: &f" + updated));
             return true;
         }
 
         if (!(sender instanceof Player player)) {
-            sender.sendMessage("This command can only be used in-game.");
-            return true;
-        }
-
-        if (args.length == 0) {
-            sendHelp(player);
+            sender.sendMessage(message("&cThis command must be used in-game."));
             return true;
         }
 
         if (args.length >= 2 && args[1].equalsIgnoreCase("pset")) {
+            if (!sender.hasPermission("voidportal.admin")) {
+                sender.sendMessage(message("&cYou don't have permission!"));
+                return true;
+            }
             String name = args[0].toLowerCase(Locale.ROOT);
             if (!validName(name)) {
                 player.sendMessage(message("&cInvalid portal name."));
@@ -663,6 +715,11 @@ public final class VoidPortal extends JavaPlugin
         }
 
         String action = args[0].toLowerCase(Locale.ROOT);
+        if (!action.equals("create") && !action.equals("link")
+                && !player.hasPermission("voidportal.admin")) {
+            player.sendMessage(message("&cYou don't have permission!"));
+            return true;
+        }
 
         switch (action) {
             case "create" -> {
@@ -681,6 +738,15 @@ public final class VoidPortal extends JavaPlugin
                     return true;
                 }
 
+                int limit = portalLimit(player.getUniqueId());
+                int current = ownedPortalCount(player.getUniqueId());
+                if (!player.hasPermission("voidportal.admin") && current >= limit) {
+                    player.sendMessage(message("&cPortal limit reached (&f" + current + "/" + limit
+                            + "&c). Ask an admin for more slots."));
+                    return true;
+                }
+
+                portalsConfig.set(path(name) + ".owner", player.getUniqueId().toString());
                 portalsConfig.set(path(name) + ".location", player.getLocation());
                 portalsConfig.set(path(name) + ".outer-radius", 1.4);
                 portalsConfig.set(path(name) + ".inner-radius", 0.65);
@@ -701,6 +767,12 @@ public final class VoidPortal extends JavaPlugin
 
                 if (first.equals(second) || !exists(first) || !exists(second)) {
                     player.sendMessage(message("&cChoose two different existing portals."));
+                    return true;
+                }
+                if (!player.hasPermission("voidportal.admin")
+                        && (!ownsPortal(player.getUniqueId(), first)
+                        || !ownsPortal(player.getUniqueId(), second))) {
+                    player.sendMessage(message("&cYou can only link portals you own."));
                     return true;
                 }
 
@@ -1012,7 +1084,9 @@ public final class VoidPortal extends JavaPlugin
     private void sendHelp(Player player) {
         player.sendMessage(message("&d&lVoidPortal Commands"));
         player.sendMessage(message("&f/vportal <name> pset"));
-        player.sendMessage(message("&f/portal create <name>"));
+        player.sendMessage(message("&f/vportal create <name> &7(6 default slots)"));
+        player.sendMessage(message("&f/vportal link <portal1> <portal2>"));
+        player.sendMessage(message("&f/vportal add <player> <amount> &7(Admin)"));
         player.sendMessage(message("&f/portal link <portal1> <portal2>"));
         player.sendMessage(message("&f/portal size <name> <radius>"));
         player.sendMessage(message("&f/portal innersize <name> <radius>"));
