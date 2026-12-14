@@ -2,6 +2,8 @@
 package me.voidportal;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.block.Block;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
@@ -45,6 +47,7 @@ public final class VoidPortal extends JavaPlugin
     private final Set<UUID> teleporting = new HashSet<>();
 
     private long animationTick = 0L;
+    private final Map<UUID, Long> previewTicks = new HashMap<>();
 
     private static final List<String> COMMANDS = Arrays.asList(
             "create", "link", "size", "innersize", "remove",
@@ -316,16 +319,51 @@ public final class VoidPortal extends JavaPlugin
                     Location target = destination(name);
 
                     if (portal == null || portal.getWorld() == null) continue;
-                    if (target == null || target.getWorld() == null) continue;
-
                     for (Player player : portal.getWorld().getPlayers()) {
-                        if (insidePortal(player, name, portal)) {
-                            beginTeleport(player, target, portal);
+                        if (!insidePortal(player, name, portal)) continue;
+                        if (target == null || target.getWorld() == null) {
+                            player.sendActionBar(color("&cDestination not configured"));
+                            continue;
                         }
+                        long now = System.currentTimeMillis();
+                        long previous = previewTicks.getOrDefault(player.getUniqueId(), 0L);
+                        if (now - previous >= 1200L) {
+                            previewTicks.put(player.getUniqueId(), now);
+                            player.sendActionBar(color("&aPortal: &f" + name + " &8» &e"
+                                    + target.getWorld().getName() + " &7(" + target.getBlockX()
+                                    + ", " + target.getBlockY() + ", " + target.getBlockZ() + ")"));
+                        }
+                        beginTeleport(player, target, portal);
                     }
                 }
             }
         }.runTaskTimer(this, 0L, 5L);
+    }
+
+    private Location findSafeDestination(Location target) {
+        if (target == null || target.getWorld() == null) return null;
+        World world = target.getWorld();
+        int x = target.getBlockX(), z = target.getBlockZ();
+        int startY = Math.max(world.getMinHeight() + 1, Math.min(world.getMaxHeight() - 2, target.getBlockY()));
+        for (int radius = 0; radius <= 6; radius++) {
+            for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) {
+                if (radius > 0 && Math.abs(dx) != radius && Math.abs(dz) != radius) continue;
+                for (int dy = 3; dy >= -3; dy--) {
+                    int yy = startY + dy;
+                    if (yy <= world.getMinHeight() || yy >= world.getMaxHeight() - 1) continue;
+                    Block floor = world.getBlockAt(x + dx, yy - 1, z + dz);
+                    Block feet = world.getBlockAt(x + dx, yy, z + dz);
+                    Block head = world.getBlockAt(x + dx, yy + 1, z + dz);
+                    if (floor.getType().isSolid() && !floor.isLiquid() && feet.isPassable() && head.isPassable()
+                            && !feet.isLiquid() && !head.isLiquid()
+                            && floor.getType() != Material.MAGMA_BLOCK && floor.getType() != Material.CAMPFIRE
+                            && floor.getType() != Material.SOUL_CAMPFIRE) {
+                        return new Location(world, x + dx + 0.5, yy, z + dz + 0.5, target.getYaw(), target.getPitch());
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     private void beginTeleport(Player player, Location target, Location portal) {
@@ -366,9 +404,13 @@ public final class VoidPortal extends JavaPlugin
                 }
 
                 if (seconds <= 0) {
-                    Location safeTarget = target.clone();
-                    safeTarget.setX(safeTarget.getBlockX() + 0.5);
-                    safeTarget.setZ(safeTarget.getBlockZ() + 0.5);
+                    Location safeTarget = findSafeDestination(target);
+                    if (safeTarget == null) {
+                        player.sendMessage(message("&cNo safe landing spot found. Ask an admin to adjust the destination."));
+                        teleporting.remove(uuid);
+                        cancel();
+                        return;
+                    }
                     player.teleport(safeTarget);
                     player.sendMessage(message("&aPortal travel complete!"));
                     cooldowns.put(uuid, System.currentTimeMillis() + 5000L);
