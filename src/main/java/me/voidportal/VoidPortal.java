@@ -16,8 +16,12 @@ import org.bukkit.command.TabCompleter;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Display;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Item;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
+import org.bukkit.entity.Vehicle;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
@@ -44,6 +48,7 @@ public final class VoidPortal extends JavaPlugin
     private NamespacedKey hologramKey;
 
     private final Map<UUID, Long> cooldowns = new HashMap<>();
+    private final Map<UUID, Long> entityTransferCooldowns = new HashMap<>();
     private final Map<UUID, String> selecting = new HashMap<>();
     private final Map<UUID, Location> firstCorners = new HashMap<>();
     private final Set<UUID> teleporting = new HashSet<>();
@@ -105,6 +110,7 @@ public final class VoidPortal extends JavaPlugin
     public void onDisable() {
         savePortals();
         cooldowns.clear();
+        entityTransferCooldowns.clear();
         selecting.clear();
         firstCorners.clear();
         teleporting.clear();
@@ -418,6 +424,29 @@ public final class VoidPortal extends JavaPlugin
                                     + ", " + target.getBlockY() + ", " + target.getBlockZ() + ")"));
                         }
                         beginTeleport(player, target, portal);
+                    }
+
+                    // Items, living mobs and vehicles can cross the same portal.
+                    if (target.getWorld() != null) {
+                        double radius = Math.max(1.0, outerRadius(name));
+                        for (Entity entity : portal.getWorld().getNearbyEntities(portal, radius, 2.2, radius)) {
+                            if (entity instanceof Player || entity.isDead()) continue;
+                            boolean transferable = entity instanceof Item
+                                    ? getConfig().getBoolean("transfers.items", true)
+                                    : (entity instanceof LivingEntity || entity instanceof Vehicle)
+                                    && getConfig().getBoolean("transfers.entities", true);
+                            if (!transferable) continue;
+                            if (entity.getLocation().distanceSquared(portal) > radius * radius + 4.0) continue;
+                            long now = System.currentTimeMillis();
+                            if (now < entityTransferCooldowns.getOrDefault(entity.getUniqueId(), 0L)) continue;
+                            Location safe = findSafeDestination(target);
+                            if (safe == null) continue;
+                            Location arrival = safe.clone().add(0, entity instanceof Item ? 0.25 : 0.05, 0);
+                            entityTransferCooldowns.put(entity.getUniqueId(), now + 3000L);
+                            entity.teleport(arrival);
+                            if (entity instanceof LivingEntity living) living.setFallDistance(0.0F);
+                            if (entity instanceof Item item) item.setPickupDelay(10);
+                        }
                     }
                 }
             }
