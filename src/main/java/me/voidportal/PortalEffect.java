@@ -1,4 +1,3 @@
-
 package me.voidportal;
 
 import org.bukkit.Color;
@@ -9,189 +8,78 @@ import org.bukkit.World;
 import java.util.Locale;
 
 public final class PortalEffect {
-
-    private PortalEffect() {
-    }
+    private PortalEffect() {}
 
     public static void spawn(Location center, long tick) {
-        spawn(center, tick, 16.0, 2.5, 180, "dark_purple");
+        spawn(center, tick, 1.4, 0.65, 64, "bright_green");
     }
 
-    public static void spawn(
-            Location center,
-            long tick,
-            double outerRadius,
-            double innerRadius,
-            int particleCount
-    ) {
-        spawn(center, tick, outerRadius, innerRadius,
-                particleCount, "dark_purple");
+    public static void spawn(Location center, long tick, double outerRadius,
+                             double innerRadius, int particleCount) {
+        spawn(center, tick, outerRadius, innerRadius, particleCount, "bright_green");
     }
 
-    public static void spawn(
-            Location center,
-            long tick,
-            double outerRadius,
-            double innerRadius,
-            int particleCount,
-            String glowColor
-    ) {
-        if (center == null || center.getWorld() == null) {
-            return;
-        }
-
+    public static void spawn(Location center, long tick, double outerRadius,
+                             double innerRadius, int particleCount, String glowColor) {
+        if (center == null || center.getWorld() == null) return;
         World world = center.getWorld();
-
-        outerRadius = clamp(outerRadius, 3.0, 64.0);
-        innerRadius = clamp(innerRadius, 0.5, outerRadius - 0.5);
-        particleCount = (int) clamp(particleCount, 80, 360);
-
+        double width = clamp(outerRadius, 0.8, 6.0);
+        double inner = clamp(innerRadius, 0.2, Math.max(0.25, width - 0.15));
+        int count = (int) clamp(particleCount, 24, 160);
         Color selected = getColor(glowColor);
+        Particle.DustOptions rim = new Particle.DustOptions(selected, 2.0F);
+        Particle.DustOptions core = new Particle.DustOptions(Color.fromRGB(170, 255, 205), 1.45F);
+        Particle.DustOptions white = new Particle.DustOptions(Color.fromRGB(235, 255, 242), 1.0F);
 
-        Particle.DustOptions outerDust =
-                new Particle.DustOptions(selected, 1.6F);
-
-        Particle.DustOptions innerDust =
-                new Particle.DustOptions(selected, 1.3F);
-
-        Particle.DustOptions brightDust =
-                new Particle.DustOptions(
-                        Color.fromRGB(245, 225, 255), 1.2F);
-
-        Location base = center.clone().add(0, 0.12, 0);
-
-        // Animated outer ground ring
-        for (int i = 0; i < particleCount; i++) {
-            double angle = Math.PI * 2.0 * i / particleCount;
-
-            double wave =
-                    Math.sin(angle * 5.0 + tick * 0.012) * 0.35
-                    + Math.cos(angle * 9.0 - tick * 0.009) * 0.20
-                    + Math.sin(angle * 13.0 + tick * 0.006) * 0.10;
-
-            double radius = outerRadius + wave;
-
-            Location point = base.clone().add(
-                    Math.cos(angle) * radius,
-                    0,
-                    Math.sin(angle) * radius
-            );
-
-            world.spawnParticle(
-                    Particle.DUST, point, 1,
-                    0, 0, 0, 0, outerDust
-            );
-
-            if (i % 4 == 0) {
-                world.spawnParticle(
-                        Particle.END_ROD, point, 1,
-                        0.02, 0.025, 0.02, 0
-                );
+        // Compact upright oval portal, centered one block above its saved location.
+        for (int i = 0; i < count; i++) {
+            double angle = Math.PI * 2.0 * i / count;
+            double pulse = Math.sin(tick * 0.08 + angle * 4.0) * 0.035;
+            double x = Math.cos(angle) * (width + pulse);
+            double y = Math.sin(angle) * 1.15;
+            Location point = center.clone().add(x, y, 0);
+            world.spawnParticle(Particle.DUST, point, 1, 0, 0, 0, 0, rim);
+            if (i % 5 == 0) {
+                world.spawnParticle(Particle.END_ROD, point, 1, 0.015, 0.025, 0.015, 0);
             }
-
             if (i % 12 == 0) {
-                world.spawnParticle(
-                        Particle.ELECTRIC_SPARK,
-                        point.clone().add(0, 0.25, 0),
-                        3, 0.12, 0.35, 0.12, 0.02
-                );
+                world.spawnParticle(Particle.ELECTRIC_SPARK, point, 2, 0.04, 0.08, 0.04, 0.01);
             }
         }
 
-        // Floating magical rune ring
-        int runeCount = 12;
-
-        for (int i = 0; i < runeCount; i++) {
-            double angle = Math.PI * 2.0 * i / runeCount
-                    + tick * 0.006;
-
-            double runeRadius = outerRadius * 0.78;
-
-            double x = Math.cos(angle) * runeRadius;
-            double z = Math.sin(angle) * runeRadius;
-
-            double height = 0.65
-                    + Math.sin(tick * 0.04 + i) * 0.18;
-
-            Location rune = base.clone().add(x, height, z);
-
-            world.spawnParticle(
-                    Particle.ENCHANT, rune,
-                    5, 0.12, 0.18, 0.12, 0.4
-            );
-
-            world.spawnParticle(
-                    Particle.DUST, rune,
-                    2, 0.04, 0.08, 0.04, 0,
-                    outerDust
-            );
-        }
-
-        // Inner glow ring
-        int innerCount = Math.max(48, (int) (innerRadius * 24.0));
-        innerCount = Math.min(innerCount, 160);
-
-        for (int i = 0; i < innerCount; i++) {
-            double angle = Math.PI * 2.0 * i / innerCount
-                    - tick * 0.018;
-
-            double radius = innerRadius
-                    + Math.sin(angle * 4.0 + tick * 0.02) * 0.08;
-
-            Location point = base.clone().add(
+        // Bright rotating inner spiral.
+        for (int i = 0; i < 30; i++) {
+            double progress = i / 30.0;
+            double angle = progress * Math.PI * 6.0 + tick * 0.045;
+            double radius = progress * inner;
+            Location point = center.clone().add(
                     Math.cos(angle) * radius,
-                    0.08,
-                    Math.sin(angle) * radius
+                    Math.sin(angle) * radius * 0.82,
+                    0.015
             );
-
-            world.spawnParticle(
-                    Particle.DUST, point, 1,
-                    0, 0, 0, 0, innerDust
-            );
-
-            if (i % 8 == 0) {
-                world.spawnParticle(
-                        Particle.ELECTRIC_SPARK,
-                        point.clone().add(0, 0.2, 0),
-                        2, 0.08, 0.15, 0.08, 0.01
-                );
+            world.spawnParticle(Particle.PORTAL, point, 1, 0.015, 0.025, 0.015, 0.01);
+            if (i % 3 == 0) {
+                world.spawnParticle(Particle.DUST, point, 1, 0, 0, 0, 0, core);
+            }
+            if (i % 10 == 0) {
+                world.spawnParticle(Particle.DUST, point, 1, 0, 0, 0, 0, white);
             }
         }
 
-        // Swirling void core
-        for (int i = 0; i < 36; i++) {
-            double progress = i / 36.0;
-
-            double angle = progress * Math.PI * 6.0
-                    + tick * 0.035;
-
-            double radius = progress * innerRadius * 0.7;
-
-            Location point = base.clone().add(
-                    Math.cos(angle) * radius,
-                    0.15 + progress * 0.45,
-                    Math.sin(angle) * radius
+        // A few drifting green motes keep the portal visibly alive without heavy particle spam.
+        for (int i = 0; i < 6; i++) {
+            double angle = tick * 0.035 + i * Math.PI / 3.0;
+            Location mote = center.clone().add(
+                    Math.cos(angle) * (width + 0.18),
+                    Math.sin(angle) * 1.25,
+                    0.02
             );
-
-            world.spawnParticle(
-                    Particle.PORTAL, point, 1,
-                    0.025, 0.04, 0.025, 0.01
-            );
-
-            if (i % 4 == 0) {
-                world.spawnParticle(
-                        Particle.DUST, point, 1,
-                        0, 0, 0, 0, brightDust
-                );
-            }
+            world.spawnParticle(Particle.HAPPY_VILLAGER, mote, 1, 0.02, 0.03, 0.02, 0);
         }
     }
 
     public static Color getColor(String name) {
-        if (name == null) {
-            return Color.fromRGB(185, 65, 255);
-        }
-
+        if (name == null) return Color.fromRGB(35, 255, 105);
         return switch (name.toLowerCase(Locale.ROOT)) {
             case "black" -> Color.fromRGB(0, 0, 0);
             case "dark_blue" -> Color.fromRGB(0, 0, 170);
@@ -203,101 +91,44 @@ public final class PortalEffect {
             case "gray" -> Color.fromRGB(170, 170, 170);
             case "dark_gray" -> Color.fromRGB(85, 85, 85);
             case "blue" -> Color.fromRGB(85, 85, 255);
-            case "green" -> Color.fromRGB(85, 255, 85);
+            case "green", "bright_green" -> Color.fromRGB(35, 255, 105);
             case "aqua" -> Color.fromRGB(85, 255, 255);
             case "red" -> Color.fromRGB(255, 85, 85);
             case "light_purple" -> Color.fromRGB(255, 85, 255);
             case "yellow" -> Color.fromRGB(255, 255, 85);
             case "white" -> Color.fromRGB(255, 255, 255);
-            default -> Color.fromRGB(185, 65, 255);
+            default -> Color.fromRGB(35, 255, 105);
         };
     }
 
-    public static void spawnActivation(
-            Location center,
-            double radius
-    ) {
-        if (center == null || center.getWorld() == null) {
-            return;
-        }
-
+    public static void spawnActivation(Location center, double radius) {
+        if (center == null || center.getWorld() == null) return;
         World world = center.getWorld();
-        radius = clamp(radius, 1.0, 64.0);
-
-        Particle.DustOptions shockDust =
-                new Particle.DustOptions(
-                        Color.fromRGB(190, 80, 255), 2.0F
-                );
-
-        for (int i = 0; i < 100; i++) {
-            double angle = Math.PI * 2.0 * i / 100.0;
-
-            Location point = center.clone().add(
-                    Math.cos(angle) * radius,
-                    0.15,
-                    Math.sin(angle) * radius
-            );
-
-            world.spawnParticle(
-                    Particle.DUST, point, 1,
-                    0, 0, 0, 0, shockDust
-            );
-
-            if (i % 5 == 0) {
-                world.spawnParticle(
-                        Particle.ELECTRIC_SPARK,
-                        point.clone().add(0, 0.3, 0),
-                        4, 0.15, 0.25, 0.15, 0.02
-                );
-            }
+        double r = clamp(radius, 0.5, 6.0);
+        Particle.DustOptions dust = new Particle.DustOptions(Color.fromRGB(90, 255, 145), 1.8F);
+        for (int i = 0; i < 36; i++) {
+            double angle = Math.PI * 2.0 * i / 36.0;
+            Location point = center.clone().add(Math.cos(angle) * r, 0.8 + Math.sin(angle) * 0.8, 0);
+            world.spawnParticle(Particle.DUST, point, 1, 0, 0, 0, 0, dust);
         }
-
-        world.spawnParticle(
-                Particle.FLASH, center.clone().add(0, 0.5, 0), 1
-        );
+        world.spawnParticle(Particle.FLASH, center.clone().add(0, 1.0, 0), 1);
     }
 
-    public static void spawnOpening(
-            Location center,
-            long tick,
-            double radius
-    ) {
-        if (center == null || center.getWorld() == null) {
-            return;
-        }
-
+    public static void spawnOpening(Location center, long tick, double radius) {
+        if (center == null || center.getWorld() == null) return;
         World world = center.getWorld();
-
-        double progress = Math.min(1.0, tick / 60.0);
-        double currentRadius = Math.max(0.5, radius * progress);
-
-        for (int i = 0; i < 48; i++) {
-            double angle = Math.PI * 2.0 * i / 48.0
-                    + tick * 0.03;
-
-            Location point = center.clone().add(
-                    Math.cos(angle) * currentRadius,
-                    0.15 + progress,
-                    Math.sin(angle) * currentRadius
-            );
-
-            world.spawnParticle(
-                    Particle.PORTAL, point, 2,
-                    0.04, 0.08, 0.04, 0.02
-            );
-
-            world.spawnParticle(
-                    Particle.END_ROD, point, 1,
-                    0.03, 0.04, 0.03, 0
-            );
+        double progress = Math.min(1.0, tick / 40.0);
+        double current = Math.max(0.15, clamp(radius, 0.5, 6.0) * progress);
+        for (int i = 0; i < 32; i++) {
+            double angle = Math.PI * 2.0 * i / 32.0 + tick * 0.04;
+            Location point = center.clone().add(Math.cos(angle) * current,
+                    Math.sin(angle) * 1.0, 0);
+            world.spawnParticle(Particle.END_ROD, point, 1, 0.02, 0.03, 0.02, 0);
+            world.spawnParticle(Particle.PORTAL, point, 1, 0.03, 0.04, 0.03, 0.01);
         }
     }
 
-    private static double clamp(
-            double value,
-            double minimum,
-            double maximum
-    ) {
-        return Math.max(minimum, Math.min(value, maximum));
+    private static double clamp(double value, double min, double max) {
+        return Math.max(min, Math.min(value, max));
     }
 }
