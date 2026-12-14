@@ -427,7 +427,7 @@ public final class VoidPortal extends JavaPlugin
                     }
 
                     // Items, living mobs and vehicles can cross the same portal.
-                    if (target.getWorld() != null) {
+                    if (target != null && target.getWorld() != null) {
                         double radius = Math.max(1.0, outerRadius(name));
                         for (Entity entity : portal.getWorld().getNearbyEntities(portal, radius, 2.2, radius)) {
                             if (entity instanceof Player || entity.isDead()) continue;
