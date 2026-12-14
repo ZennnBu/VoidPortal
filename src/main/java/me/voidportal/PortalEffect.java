@@ -21,6 +21,11 @@ public final class PortalEffect {
 
     public static void spawn(Location center, long tick, double outerRadius,
                              double innerRadius, int particleCount, String glowColor) {
+        spawn(center, tick, outerRadius, innerRadius, particleCount, glowColor, "vortex");
+    }
+
+    public static void spawn(Location center, long tick, double outerRadius,
+                             double innerRadius, int particleCount, String glowColor, String style) {
         if (center == null || center.getWorld() == null) return;
         World world = center.getWorld();
         double width = clamp(outerRadius, 0.8, 6.0);
@@ -44,6 +49,27 @@ public final class PortalEffect {
             }
             if (i % 12 == 0) {
                 world.spawnParticle(Particle.ELECTRIC_SPARK, point, 2, 0.04, 0.08, 0.04, 0.01);
+            }
+        }
+
+        String selectedStyle = style == null ? "vortex" : style.toLowerCase(Locale.ROOT);
+        if (selectedStyle.equals("energy")) {
+            for (int i = 0; i < 48; i++) {
+                double a = Math.PI * 2 * i / 48.0 + tick * 0.035;
+                Location point = center.clone().add(Math.cos(a) * inner, Math.sin(a) * 0.95, 0.025);
+                world.spawnParticle(Particle.END_ROD, point, 1, 0.01, 0.02, 0.01, 0);
+            }
+        } else if (selectedStyle.equals("lightning")) {
+            for (int i = 0; i < 12; i++) {
+                double y = -1.0 + i * 0.17;
+                double x = Math.sin(tick * 0.11 + i * 2.4) * inner;
+                world.spawnParticle(Particle.ELECTRIC_SPARK, center.clone().add(x, y, 0.03), 3, 0.08, 0.12, 0.03, 0.02);
+            }
+        } else if (selectedStyle.equals("galaxy")) {
+            for (int i = 0; i < 40; i++) {
+                double a = i * 0.48 + tick * 0.025;
+                double r = inner * (i / 40.0);
+                world.spawnParticle(Particle.PORTAL, center.clone().add(Math.cos(a) * r, Math.sin(a) * r * 0.9, 0.02), 2, 0.02, 0.03, 0.02, 0.01);
             }
         }
 
