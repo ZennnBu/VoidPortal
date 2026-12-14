@@ -656,6 +656,7 @@ public final class VoidPortal extends JavaPlugin
                 portalsConfig.set(path(name) + ".outer-radius", 1.4);
                 portalsConfig.set(path(name) + ".inner-radius", 0.65);
                 portalsConfig.set(path(name) + ".glow-color", "bright_green");
+                portalsConfig.set(path(name) + ".protection", true);
                 savePortals();
                 player.sendMessage(message("&aPortal created: &f" + name));
             }
