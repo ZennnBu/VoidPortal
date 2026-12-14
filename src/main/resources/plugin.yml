@@ -1,9 +1,9 @@
 name: VoidPortal
-version: 1.2.0
+version: 1.3.0
 main: me.voidportal.VoidPortal
-api-version: '1.21'
+api-version: '26.2'
 author: Zennbu
-description: Compact bright-green animated portals for Paper 1.21.11
+description: Compact bright-green animated portals for Paper 26.2
 
 commands:
   portal:
