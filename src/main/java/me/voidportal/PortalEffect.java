@@ -31,7 +31,8 @@ public final class PortalEffect {
         double width = clamp(outerRadius, 0.8, 6.0);
         double inner = clamp(innerRadius, 0.2, Math.max(0.25, width - 0.15));
         int count = (int) clamp(particleCount, 24, 160);
-        Color selected = getColor(glowColor);
+        Color selected = "rainbow".equalsIgnoreCase(style)
+                ? hsv((tick % 360L) / 360.0F) : getColor(glowColor);
         Particle.DustOptions rim = new Particle.DustOptions(selected, 2.0F);
         Particle.DustOptions core = new Particle.DustOptions(Color.fromRGB(170, 255, 205), 1.45F);
         Particle.DustOptions white = new Particle.DustOptions(Color.fromRGB(235, 255, 242), 1.0F);
@@ -102,6 +103,21 @@ public final class PortalEffect {
             );
             world.spawnParticle(Particle.HAPPY_VILLAGER, mote, 1, 0.02, 0.03, 0.02, 0);
         }
+    }
+
+    private static Color hsv(float hue) {
+        float h = (hue - (float) Math.floor(hue)) * 6.0F;
+        int sector = (int) h;
+        float f = h - sector;
+        float q = 1.0F - f;
+        return switch (sector % 6) {
+            case 0 -> Color.fromRGB(255, Math.round(f * 255), 0);
+            case 1 -> Color.fromRGB(Math.round(q * 255), 255, 0);
+            case 2 -> Color.fromRGB(0, 255, Math.round(f * 255));
+            case 3 -> Color.fromRGB(0, Math.round(q * 255), 255);
+            case 4 -> Color.fromRGB(Math.round(f * 255), 0, 255);
+            default -> Color.fromRGB(255, 0, Math.round(q * 255));
+        };
     }
 
     public static Color getColor(String name) {
