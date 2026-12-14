@@ -77,6 +77,7 @@ public final class VoidPortal extends JavaPlugin
         }
 
         portalsConfig = YamlConfiguration.loadConfiguration(portalsFile);
+        migratePortalDefaults();
 
         if (getCommand("portal") != null) {
             getCommand("portal").setExecutor(this);
@@ -100,6 +101,22 @@ public final class VoidPortal extends JavaPlugin
         selecting.clear();
         firstCorners.clear();
         teleporting.clear();
+    }
+
+    private void migratePortalDefaults() {
+        ConfigurationSection section = portalsConfig.getConfigurationSection("portals");
+        if (section == null) return;
+        for (String name : section.getKeys(false)) {
+            String base = path(name);
+            double oldOuter = portalsConfig.getDouble(base + ".outer-radius", 1.4);
+            double oldInner = portalsConfig.getDouble(base + ".inner-radius", 0.65);
+            if (oldOuter > 6.0 || oldOuter == 16.0) portalsConfig.set(base + ".outer-radius", 1.4);
+            if (oldInner > 1.2 || oldInner == 2.5) portalsConfig.set(base + ".inner-radius", 0.65);
+            if (!portalsConfig.contains(base + ".glow-color") || "dark_purple".equalsIgnoreCase(glowColor(name))) {
+                portalsConfig.set(base + ".glow-color", "bright_green");
+            }
+        }
+        savePortals();
     }
 
     private String message(String text) {
@@ -139,15 +156,15 @@ public final class VoidPortal extends JavaPlugin
     }
 
     private double outerRadius(String name) {
-        return portalsConfig.getDouble(path(name) + ".outer-radius", 16.0);
+        return portalsConfig.getDouble(path(name) + ".outer-radius", 1.4);
     }
 
     private double innerRadius(String name) {
-        return portalsConfig.getDouble(path(name) + ".inner-radius", 2.5);
+        return portalsConfig.getDouble(path(name) + ".inner-radius", 0.65);
     }
 
     private String glowColor(String name) {
-        return portalsConfig.getString(path(name) + ".glow-color", "dark_purple");
+        return portalsConfig.getString(path(name) + ".glow-color", "bright_green");
     }
 
     private List<String> portalNames() {
@@ -256,25 +273,13 @@ public final class VoidPortal extends JavaPlugin
         Location second = portalsConfig.getLocation(path(name) + ".pos2");
         Location here = player.getLocation();
 
-        if (first != null && second != null
-                && first.getWorld() != null
-                && first.getWorld().equals(second.getWorld())
-                && first.getWorld().equals(here.getWorld())) {
-
-            int minX = Math.min(first.getBlockX(), second.getBlockX());
-            int maxX = Math.max(first.getBlockX(), second.getBlockX());
-            int minY = Math.min(first.getBlockY(), second.getBlockY());
-            int maxY = Math.max(first.getBlockY(), second.getBlockY());
-            int minZ = Math.min(first.getBlockZ(), second.getBlockZ());
-            int maxZ = Math.max(first.getBlockZ(), second.getBlockZ());
-
-            return here.getBlockX() >= minX && here.getBlockX() <= maxX
-                    && here.getBlockY() >= minY && here.getBlockY() <= maxY
-                    && here.getBlockZ() >= minZ && here.getBlockZ() <= maxZ;
-        }
-
-        double radius = getConfig().getDouble("portal.activation-radius", 3.5);
-        return here.distanceSquared(portal) <= radius * radius;
+        if (!player.hasPermission("voidportal.use")) return false;
+        if (portal == null || portal.getWorld() == null || !portal.getWorld().equals(here.getWorld())) return false;
+        double radius = getConfig().getDouble("portal.activation-radius", 1.65);
+        double dx = here.getX() - portal.getX();
+        double dz = here.getZ() - portal.getZ();
+        double dy = Math.abs(here.getY() - portal.getY());
+        return dx * dx + dz * dz <= radius * radius && dy <= 2.2;
     }
 
     private void startPortalEffects() {
@@ -290,11 +295,11 @@ public final class VoidPortal extends JavaPlugin
                     if (location == null || location.getWorld() == null) continue;
 
                     PortalEffect.spawn(
-                            location,
+                            location.clone().add(0, 1.0, 0),
                             animationTick,
                             outerRadius(name),
                             innerRadius(name),
-                            getConfig().getInt("portal.particle-count", 180),
+                            getConfig().getInt("portal.particle-count", 64),
                             glowColor(name)
                     );
                 }
@@ -310,9 +315,8 @@ public final class VoidPortal extends JavaPlugin
                     Location portal = portalLocation(name);
                     Location target = destination(name);
 
-                    if (portal == null || target == null
-                            || portal.getWorld() == null
-                            || target.getWorld() == null) continue;
+                    if (portal == null || portal.getWorld() == null) continue;
+                    if (target == null || target.getWorld() == null) continue;
 
                     for (Player player : portal.getWorld().getPlayers()) {
                         if (insidePortal(player, name, portal)) {
@@ -333,7 +337,7 @@ public final class VoidPortal extends JavaPlugin
 
         teleporting.add(uuid);
 
-        int delay = Math.max(0, getConfig().getInt("settings.teleport-delay", 3));
+        int delay = Math.max(0, getConfig().getInt("settings.teleport-delay", 2));
         Location start = player.getLocation().clone();
 
         PortalEffect.spawnActivation(portal, 3.0);
@@ -362,8 +366,11 @@ public final class VoidPortal extends JavaPlugin
                 }
 
                 if (seconds <= 0) {
-                    player.teleport(target.clone());
-                    player.sendMessage(message("&dWelcome to the other side of the Void!"));
+                    Location safeTarget = target.clone();
+                    safeTarget.setX(safeTarget.getBlockX() + 0.5);
+                    safeTarget.setZ(safeTarget.getBlockZ() + 0.5);
+                    player.teleport(safeTarget);
+                    player.sendMessage(message("&aPortal travel complete!"));
                     cooldowns.put(uuid, System.currentTimeMillis() + 5000L);
 
                     if (getConfig().getBoolean("settings.sound-effect", true)) {
@@ -376,7 +383,7 @@ public final class VoidPortal extends JavaPlugin
                     return;
                 }
 
-                player.sendActionBar(color("&d&lTeleporting in &f&l" + seconds));
+                player.sendActionBar(color("&a&lTeleporting in &f&l" + seconds));
                 seconds--;
             }
         }.runTaskTimer(this, 0L, 20L);
@@ -456,8 +463,9 @@ public final class VoidPortal extends JavaPlugin
 
             if (!exists(name)) {
                 portalsConfig.set(path(name) + ".location", player.getLocation());
-                portalsConfig.set(path(name) + ".outer-radius", 16.0);
-                portalsConfig.set(path(name) + ".inner-radius", 2.5);
+                portalsConfig.set(path(name) + ".outer-radius", 1.4);
+                portalsConfig.set(path(name) + ".inner-radius", 0.65);
+                portalsConfig.set(path(name) + ".glow-color", "bright_green");
                 savePortals();
             }
 
@@ -490,8 +498,9 @@ public final class VoidPortal extends JavaPlugin
                 }
 
                 portalsConfig.set(path(name) + ".location", player.getLocation());
-                portalsConfig.set(path(name) + ".outer-radius", 16.0);
-                portalsConfig.set(path(name) + ".inner-radius", 2.5);
+                portalsConfig.set(path(name) + ".outer-radius", 1.4);
+                portalsConfig.set(path(name) + ".inner-radius", 0.65);
+                portalsConfig.set(path(name) + ".glow-color", "bright_green");
                 savePortals();
                 player.sendMessage(message("&aPortal created: &f" + name));
             }
@@ -544,8 +553,8 @@ public final class VoidPortal extends JavaPlugin
                 }
 
                 if (action.equals("size")) {
-                    if (radius < 3 || radius > 64) {
-                        player.sendMessage(message("&cRadius must be between 3 and 64."));
+                    if (radius < 0.8 || radius > 6.0) {
+                        player.sendMessage(message("&cOuter radius must be between 0.8 and 6."));
                         return true;
                     }
                     portalsConfig.set(path(name) + ".outer-radius", radius);
@@ -553,8 +562,8 @@ public final class VoidPortal extends JavaPlugin
                         portalsConfig.set(path(name) + ".inner-radius", radius - 0.5);
                     }
                 } else {
-                    if (radius < 0.5 || radius >= outerRadius(name)) {
-                        player.sendMessage(message("&cInner radius must be smaller than outer radius."));
+                    if (radius < 0.2 || radius >= outerRadius(name) - 0.15) {
+                        player.sendMessage(message("&cInner radius must be at least 0.15 smaller than outer radius."));
                         return true;
                     }
                     portalsConfig.set(path(name) + ".inner-radius", radius);
