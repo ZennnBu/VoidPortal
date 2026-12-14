@@ -302,7 +302,7 @@ public final class VoidPortal extends JavaPlugin
                             animationTick,
                             outerRadius(name),
                             innerRadius(name),
-                            getConfig().getInt("portal.particle-count", 64),
+                            portalsConfig.getInt(path(name) + ".particle-count", getConfig().getInt("portal.particle-count", 64)),
                             glowColor(name),
                             portalsConfig.getString(path(name) + ".animation", "vortex")
                     );
@@ -367,6 +367,15 @@ public final class VoidPortal extends JavaPlugin
         return null;
     }
 
+    private String pathForLocation(Location location) {
+        for (String name : portalNames()) {
+            Location saved = portalLocation(name);
+            if (saved != null && saved.getWorld() != null && saved.getWorld().equals(location.getWorld())
+                    && saved.distanceSquared(location) < 0.01) return path(name);
+        }
+        return "portals.__missing__";
+    }
+
     private double outerRadiusAt(Location location) {
         for (String name : portalNames()) {
             Location saved = portalLocation(name);
@@ -398,7 +407,8 @@ public final class VoidPortal extends JavaPlugin
             }
         }.runTaskTimer(this, 0L, 2L);
 
-        if (getConfig().getBoolean("settings.sound-effect", true)) {
+        if (getConfig().getBoolean("settings.sound-effect", true)
+                && portalsConfig.getBoolean(pathForLocation(portal) + ".sound", true)) {
             player.playSound(player.getLocation(), Sound.BLOCK_PORTAL_TRIGGER, 1F, 0.7F);
         }
 
